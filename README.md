@@ -122,4 +122,4 @@ With Fleet (GitOps), deployments are driven automatically by `fleet.yaml` in eac
 ## Author
 
 **Vinayak Ojha** — DevOps & Cloud Engineer  
-[LinkedIn](https://www.linkedin.com/in/vinayakojhadevops/) · [CloudByVin](https://cloudbyvin.com)
+[LinkedIn](https://www.linkedin.com/in/vinayakojhadevops/)
