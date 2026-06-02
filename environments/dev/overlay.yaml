@@ -1,0 +1,40 @@
+version: "dev-YYYY-MM-DDTHHMMSSZ"
+global:
+  storageClass: ""
+  ingressClass: nginx
+workloadIdentity:
+  enabled: true
+  tenantId: "<your-tenant-id>"
+  clientId: "<your-client-id>"
+environment: dev
+baseUrl: "dev.sample-project.example.com"
+error_reporter:
+  enabled: false
+audit_reporter:
+  enabled: false
+migration:
+  force: true
+  version: dev-YYYY-MM-DDTHHMMSSZ
+flower:
+  enabled: true
+  ingress:
+    host: "flower-dev.sample-project.example.com"
+    ingressClassName: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/cors-allow-methods: GET
+      nginx.ingress.kubernetes.io/cors-allow-origin: https://flower-dev.sample-project.example.com
+      nginx.ingress.kubernetes.io/enable-cors: 'true'
+minio:
+  ingress:
+    hostname: "dev-minio.sample-project.example.com"
+    ingressClassName: nginx
+  apiIngress:
+    hostname: "api-minio-dev.sample-project.example.com"
+    ingressClassName: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+      nginx.ingress.kubernetes.io/upstream-vhost: "sample-pre-install-minio:9000"
+  persistence:
+    size: 8Gi
+mongodb:
+  enabled: true

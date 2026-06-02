@@ -1,0 +1,31 @@
+apiVersion: v2
+name: sample-pre-install
+description: A prerequisite chart that provisions secrets, infrastructure dependencies, and observability tooling required before deploying the main application platform. Deploys MinIO, MongoDB, PostgreSQL, Redis, RabbitMQ, Prometheus, and supporting secrets/configs.
+type: application
+version: 1.0.8
+appVersion: "1.10.9"
+dependencies:
+  - name: minio
+    version: "14.3.0"
+    repository: https://charts.bitnami.com/bitnami
+    condition: minio.enabled
+  - name: mongodb
+    version: "15.1.5"
+    repository: https://charts.bitnami.com/bitnami
+    condition: mongodb.enabled
+  - name: postgresql
+    version: "15.2.5"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: "19.1.3"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
+  - name: rabbitmq
+    version: "14.0.2"
+    repository: https://charts.bitnami.com/bitnami
+    condition: rabbitmq.enabled
+  - name: prometheus
+    version: "1.0.6"
+    repository: https://charts.bitnami.com/bitnami
+    condition: prometheus.enabled

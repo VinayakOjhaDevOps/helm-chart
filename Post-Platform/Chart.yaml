@@ -1,0 +1,6 @@
+apiVersion: v2
+name: post-platform
+description: The main Helm chart for deploying the sample-project application platform. Manages all microservice deployments, services, ingress, RBAC, database migrations, autoscaling (KEDA), cronjobs, and workload identity.
+type: application
+version: 1.13.0
+appVersion: "1.13.13"

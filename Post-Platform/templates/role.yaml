@@ -1,0 +1,12 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: {{.Release.Namespace}}
+  name: builder
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-10"
+rules:
+- apiGroups: ["", "extensions", "apps", "batch"]
+  resources: ["statefulsets", "replicasets", "jobs", "deployments", "configmaps"]
+  verbs: ["get", "watch", "list", "patch"]

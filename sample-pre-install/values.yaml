@@ -1,0 +1,284 @@
+global:
+  imagePullSecrets:
+    - name: regcreds
+  storageClass: ""
+  ingressClass: ""
+imageRegistry: your-registry
+baseUrl: platform.localhost
+secrets:
+  - name: regcreds
+    enabled: true
+    type: kubernetes.io/dockerconfigjson
+    data:
+      .dockerconfigjson: '{"auths":{"https://index.docker.io/v1/":{"auth":"<base64-encoded-user:password>"}}}'
+  - name: custom-ner
+    enabled: true
+    data:
+      ML_NER_API_URL: "http://change-me"
+      ML_NER_PASS: "change-me"
+      ML_NER_USER: "change-me"
+  - name: webhook
+    data:
+      WEBHOOK_SIGNATURE_HEADER_KEY: x-webhook-signature
+      WEBHOOK_SIGNATURE_KEY: webhookSignatureKey
+      WEBHOOK_SIGNATURE_SECRET_KEY: change-me
+      WEBHOOK_SIGNATURE_VALUE: change-me
+  - name: table_structure_recognition
+    data:
+      TSR_URL: https://change-me
+      TABLE_API_KEY: change-me
+  - name: domain-whitelisting-utility-secrets
+    data:
+      AZURE_CLIENT_ID: change-me
+      TENANT_ID: change-me
+      CLIENT_SECRET: change-me
+      SUBSCRIPTION_ID: change-me
+      NSG_NAME: change-me
+      RESOURCE_GROUP_NAME: change-me
+      SALESFORCE_IP: change-me
+      NSG_TYPE: change-me
+      NSG_ETAG_NAME: change-me
+  - name: api-access
+    data:
+      EXTERNAL_API_SERVER_GARBAGE_CLEANER_API_KEY: change-me
+      FLASK_APP_SECRET_KEY: change-me
+  - name: aws-creds
+    data:
+      AWS_ACCESS_KEY_ID: change-me
+      AWS_REGION_NAME: change-me
+      AWS_SECRET_ACCESS_KEY: change-me
+  - name: appender-connection-creds
+    data:
+      APPENDER_CONNECTION_CREDS: '{"ClientA": {"external_api_key": "change-me"}}'
+  - name: client-connection-credentials
+    data:
+      CLIENT_CONNECTION_CREDENTIALS: '{
+          "ClientA": {
+            "client-bucket-1": {
+              "AWS_ACCESS_KEY_ID": "change-me",
+              "AWS_SECRET_ACCESS_KEY": "change-me",
+              "AWS_REGION": "change-me",
+              "AWS_BUCKET": "change-me",
+              "EXTERNAL_API_KEY": "change-me"
+            }
+          },
+          "ClientB": {
+            "client-bucket-2": {
+              "MINIO_ACCESS_KEY": "change-me",
+              "MINIO_SECRET_KEY": "change-me",
+              "MINIO_SOURCE_BUCKET": "change-me",
+              "MINIO_BACKUP_BUCKET": "change-me",
+              "MINIO_ENDPOINT": "change-me",
+              "MINIO_INTERNAL_SECURE": "change-me",
+              "EXTERNAL_API_KEY": "change-me"
+            }
+          }
+        }'
+  - name: error-reporter
+    data:
+      MAIL_RECEIPT: change-me
+      MAX_INTERVAL: change-me
+      SENDGRID_API_KEY: change-me
+      SENDGRID_EMAIL: change-me
+      SENDER_GMAIL: change-me
+      SENDER_GMAIL_PASSWORD: change-me
+  - name: azure-creds
+    data:
+      ACCOUNT_NAME: change-me
+      ACCOUNT_KEY: change-me
+      BACKUP_BLOB_STORAGE_ACCOUNT_KEY: change-me
+      BACKUP_BLOB_STORAGE_ACCOUNT_NAME: change-me
+  - name: mail-connection-creds
+    data:
+      MAIL_USER: change-me
+      PASSWORD: change-me
+  - name: external-db-creds
+    data:
+      EXTERNAL_POSTGRES_HOST: change-me
+      EXTERNAL_POSTGRES_PORT: "5432"
+      EXTERNAL_POSTGRES_USER: change-me
+      EXTERNAL_POSTGRES_PASSWORD: change-me
+      EXTERNAL_POSTGRES_DB: change-me
+      EXTERNAL_PSQL_SCHEMA: change-me
+externalServices:
+  postgresql:
+    auth:
+      username: appuser
+      database: appdb
+      host: ""
+      port: ""
+      ssl: "false"
+      existingSecret: sample-project-postgres-secret
+      secretKeys:
+        userPasswordKey: password
+  mongodb:
+    auth:
+      username: appuser
+      database: appdb
+      host: 'change-me'
+      port: '27017'
+      ssl: "false"
+      existingSecret: sample-project-mongodb-secret
+      secretKeys:
+        userPasswordKey: mongodb-password
+flower:
+  enabled: true
+  ingress:
+    enabled: true
+    host: "flower-{{ .Values.baseUrl }}"
+    annotations: {}
+grafana:
+  enabled: true
+  admin:
+    user: "admin"
+    existingSecret: sample-platform-grafana-admin
+    existingSecretPasswordKey: GF_SECURITY_ADMIN_PASSWORD
+  ingress:
+    enabled: true
+    path: /
+    pathType: ImplementationSpecific
+    hostname: "grafana-platform.localhost"
+    annotations: {}
+#During first time fresh installation comment the following two lines and uncomment after first installation
+  # persistence:
+  #   existingClaim: sample-pre-install-grafana
+grafana-loki:
+  enabled: true
+  compactor:
+#During first time fresh installation comment the following two lines and uncomment after first installation
+    # persistence:
+    #   existingClaim: sample-pre-install-grafana-loki-compactor
+grafana-tempo:
+  enabled: true
+  tempo:
+    traces:
+      otlp:
+        http: true
+        grpc: true
+minio:
+  #standalone or distributed
+  mode: distributed
+  statefulset:
+    # Only for distributed mode. Should be even and >= 4
+    replicaCount: 4
+  ingress:
+    enabled: true
+    hostname: "console-platform.localhost"
+    path: "/"
+    pathType: ImplementationSpecific
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: 500m
+  apiIngress:
+    enabled: true
+    hostname: "minio-platform.localhost"
+    path: "/"
+    pathType: ImplementationSpecific
+    annotations:
+      nginx.ingress.kubernetes.io/cors-allow-headers: >-
+        DNT,X-CustomHeader,X-LANG,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,X-Api-Key,X-Device-Id,Access-Control-Allow-Origin
+      nginx.ingress.kubernetes.io/cors-allow-methods: PUT, GET, POST, OPTIONS, DELETE
+      nginx.ingress.kubernetes.io/enable-cors: "true"
+      nginx.ingress.kubernetes.io/proxy-body-size: 500m
+      nginx.ingress.kubernetes.io/upstream-vhost: "{{ .Release.name }}-minio:9000"
+  auth:
+    existingSecret: sample-project-minio-secret
+  containerPorts:
+    api: 9000
+    console: 9001
+  https:
+    internal: false
+    external: true
+mongodb:
+  enabled: true
+  architecture: standalone
+  useStatefulSet: true
+  auth:
+    username: appuser
+    database: appdb
+    host: 'change-me'
+    port: '27017'
+    ssl: "false"
+    existingSecret: sample-project-mongodb-secret
+    replicaSetKey: sample-project-mongodb-secret
+    secretKeys:
+      userPasswordKey: mongodb-password
+otel_collector:
+  enabled: true
+postgresql:
+  enabled: true
+  auth:
+    username: appuser
+    database: appdb
+    existingSecret: sample-project-postgres-secret
+    secretKeys:
+      userPasswordKey: password
+redis:
+  image:
+    registry: docker.io
+    repository: redislabs/rejson
+    tag: 2.0.8
+  # Allowed values: standalone or replication
+  architecture: standalone
+  auth:
+    enabled: false
+    sentinel: false
+    existingSecret: ""
+    existingSecretPasswordKey: ""
+  master:
+    affinity: {}
+    containerPorts:
+      redis: 6379
+    disableCommands: []
+    extraFlags:
+      - --loadmodule /usr/lib/redis/modules/rejson.so
+    extraEnvVars: []
+    persistence:
+      size: 8Gi
+    nodeSelector: {}
+    resources:
+      limits: {}
+      requests: {}
+    tolerations: []
+  replica:
+    affinity: {}
+    containerPorts:
+      redis: 6379
+    disableCommands: []
+    extraFlags:
+      - --loadmodule /usr/lib/redis/modules/rejson.so
+    extraEnvVars: []
+    persistence:
+      size: 8Gi
+    nodeSelector: {}
+    resources:
+      limits: {}
+      requests: {}
+    tolerations: []
+    replica:
+      autoscaling:
+        enabled: false
+        minReplicas: 1
+        maxReplicas: 4
+        targetCPU: "80"
+        targetMemory: "80"
+  sentinel:
+    enabled: false
+  metrics:
+    enabled: false
+rabbitmq:
+  metrics:
+    enabled: false
+  auth:
+    username: "rabbitmq"
+    existingPasswordSecret: sample-project-rabbitmq-secret
+    existingErlangSecret: sample-project-rabbitmq-secret
+  ingress:
+    enabled: true
+    path: /
+    pathType: ImplementationSpecific
+    hostname: "rabbit-platform.localhost"
+    annotations: {}
+prometheus:
+  enabled: false
+automation:
+  enabled: true

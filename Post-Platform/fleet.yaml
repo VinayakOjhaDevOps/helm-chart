@@ -1,0 +1,91 @@
+targetCustomizations:
+  - name: dev
+    defaultNamespace: sample-dev
+    helm:
+      releaseName: sample-platform
+      timeoutSeconds: 1200
+      valuesFiles:
+        - ../environments/dev/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        dev: "true"
+
+  - name: tuning
+    defaultNamespace: sample-tuning
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/tuning/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        tuning: "true"
+
+  - name: qa
+    defaultNamespace: sample-qa
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/qa/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        env: "qa"
+
+  - name: stage
+    defaultNamespace: sample-stage
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/stage/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        stage: "true"
+
+  - name: production
+    defaultNamespace: sample-production
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/production/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        production: "true"
+
+  - name: local
+    defaultNamespace: sample-local
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/local/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        local: "true"
+
+  - name: test
+    defaultNamespace: sample-test
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/test/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        test: "true"
+
+  - name: mltesting
+    defaultNamespace: ml-testing
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/ml-testing/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        mltesting: "true"
+
+  - name: loadtest
+    defaultNamespace: load-testing
+    helm:
+      releaseName: sample-platform
+      valuesFiles:
+        - ../environments/load-testing/overlay.yaml
+    clusterSelector:
+      matchLabels:
+        loadtesting: "true"

@@ -1,0 +1,17 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: get-status
+  namespace: {{.Release.Namespace}}
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-10"
+subjects:
+- kind: ServiceAccount
+  name: build-robot
+- kind: ServiceAccount
+  name: external-oidc
+roleRef:
+  kind: Role
+  name: builder
+  apiGroup: rbac.authorization.k8s.io

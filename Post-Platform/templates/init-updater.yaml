@@ -1,0 +1,37 @@
+{{- $statusmapName := printf "%s-statusmap" .Release.Name -}}
+{{- $statusMap := lookup "v1" "ConfigMap" .Release.Namespace $statusmapName }}
+{{ $currentVersion := (((($statusMap).data).version) | default "") }}
+{{ if or (ne .Values.version $currentVersion ) (.Values.migration.force) }}
+{{- if (lookup "v1" "ConfigMap" .Release.Namespace $statusmapName) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "{{ .Release.Name }}-init-status-updater-{{ .Release.Revision }}"
+  namespace: {{.Release.Namespace}}
+  {{- template "common.labels" $}}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-1"
+    "helm.sh/hook-delete-policy": hook-succeeded
+spec:
+  template:
+    metadata:
+      name: "init-status-updater"
+      labels:
+        app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+        helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+    spec:
+      restartPolicy: Never
+      serviceAccountName: build-robot
+      imagePullSecrets: 
+        {{toYaml .Values.global.imagePullSecrets}}
+      containers:
+      - name: updater
+        image: your-registry/kubectl:v1.25.5
+        command: 
+        - 'sh'
+        - '-c'
+        - 'kubectl -n {{.Release.Namespace}} patch cm {{$statusmapName}} -p "{\"data\": {\"status\": \"installing\"}}"'
+{{- end -}}
+{{- end -}}

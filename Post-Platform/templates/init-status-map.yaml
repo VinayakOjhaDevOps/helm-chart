@@ -1,0 +1,15 @@
+{{- $statusmapName := printf "%s-statusmap" .Release.Name -}}
+{{- if not (lookup "v1" "ConfigMap" .Release.Namespace $statusmapName) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{$statusmapName}}
+  namespace: {{.Release.Namespace}}
+  annotations:
+    "helm.sh/hook": pre-install
+    # "helm.sh/hook": post-delete
+    "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": post-delete
+data:
+  status: "creating"
+{{- end -}}

@@ -1,0 +1,13 @@
+{{- range $key, $group := .Values.configGroups}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-group-{{ $key | replace "_" "-"}}
+  namespace: {{ $.Release.Namespace }}
+  {{- template "common.labels" $}}
+data:
+  {{- range $key, $value := $group}}
+  {{$key}}: {{ tpl (toString $value) $ | quote }}
+  {{- end -}}
+{{- end -}}

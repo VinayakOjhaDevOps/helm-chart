@@ -1,0 +1,148 @@
+{{- range $groupName, $group := .Values.deploymentGroups }}
+{{- range $componentName, $component := $group.components }}
+
+{{- $config := deepCopy $group.config }}
+{{- $config := deepCopy $component | mergeOverwrite $config }}
+
+{{- $configGroups := concat ($group.config.configGroups | default list) ($component.configGroups | default list)}}
+{{- $envConfigGroups := list -}}
+{{- $mountedConfigGroups := list -}}
+{{- range $configGroups }}
+{{- if and (hasKey . "mountPath") (.mountPath) }}
+{{- $mountedConfigGroups = append $mountedConfigGroups . }}
+{{- else }}
+{{- $envConfigGroups = append $envConfigGroups . }}
+{{- end }}
+{{- end }}
+{{- $existingSecrets := concat ($group.config.existingSecrets | default list) ($component.existingSecrets | default list)}}
+{{- if $config.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+  namespace: {{ $.Release.Namespace }}
+  {{- template "common.labels" $ -}}
+  {{- if not $config.databaseNotRequired }}
+    requiresDatabase: "true"
+  {{- end }}
+spec:
+  replicas: {{$config.replicas}}
+  selector:
+    matchLabels:
+      app: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+      environment: {{$.Values.environment}}
+  template:
+    metadata:
+      labels:
+        {{- if and (($.Values.workloadIdentity).enabled) ($config.injectWorkloadIdentity) }}
+        azure.workload.identity/use: 'true'
+        {{- end }}
+        app: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+        environment: {{$.Values.environment}}
+    spec:
+      imagePullSecrets: 
+        {{toYaml $.Values.global.imagePullSecrets}}
+      {{- if and (($.Values.workloadIdentity).enabled) ($config.injectWorkloadIdentity) }}
+      serviceAccountName: external-oidc
+      {{- else }}
+      serviceAccountName: build-robot
+      {{- end }}
+      {{- if not $config.databaseNotRequired }}
+      initContainers:
+      - name: wait-for-db
+        image: {{$.Values.imageRegistry}}/wait-init:1.0.0
+        imagePullPolicy: Always
+        command: ['sh','-c','block_till_ready']
+        volumeMounts:
+        - name: config-volume
+          mountPath: /config
+        env:
+          - name: TIMEOUT
+            value: {{ $.Values.deploymentWaitTimeout | quote }}
+          - name: SERVICE_TYPE
+            value: local_file
+          - name: RELEASE_VALUE
+            value: ready
+          - name: TEST_FILE
+            value: /config/status
+        {{- end }}
+      containers:
+      - name: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+        image: "{{$.Values.imageRegistry}}/{{$component.image | default $componentName}}:{{$component.version | default $.Values.version}}{{($config.tagExtension)}}"
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          privileged: false
+        volumeMounts:
+        {{- range $mountedConfigGroups }}
+        - name: config-mount-{{ .name | replace "_" "-"}}
+          mountPath: {{ .mountPath }}
+        {{- end}}
+        {{- if $config.statusPath }}
+        - name: statusmap
+          mountPath: {{ $config.statusPath }}
+        {{- end}}
+        env:
+          - name: COMPONENT_NAME
+            value: {{$componentName | quote}}
+          {{- range $key, $value := $config.env }}
+          - name: {{ $key}}
+            value: {{$value | quote}}
+          {{- end}}
+          {{- range $accessGroup := $config.accessGroups }}
+          {{- include $accessGroup $ | indent 10 }}
+          {{- end}}
+        {{- if or ($envConfigGroups) ($existingSecrets) }}
+        envFrom:
+          {{- range $envConfigGroups }}
+          - configMapRef:
+              name: config-group-{{ .name | replace "_" "-"}}
+          {{- end}}
+          {{- range $existingSecrets }}
+          - secretRef:
+              name: {{ . }}
+          {{- end}}
+        {{- end}}
+        {{- if or (hasKey $config "cpu_request") (hasKey $config "cpu_limit") (hasKey $config "memory_request") (hasKey $config "memory_limit") }}  
+        resources:
+          {{- if or (hasKey $config "cpu_request") (hasKey $config "memory_request") }}
+          requests:
+            {{- if hasKey $config "cpu_request" }}
+            cpu: {{ $config.cpu_request }}
+            {{- end }}
+            {{- if hasKey $config "memory_request" }}
+            memory: {{ $config.memory_request }}
+            {{- end }}
+          {{- end }}
+          {{- if or (hasKey $config "cpu_limit") (hasKey $config "memory_limit") }}
+          limits:
+            {{- if hasKey $config "cpu_limit" }}
+            cpu: {{ $config.cpu_limit }}
+            {{- end }}
+            {{- if hasKey $config "memory_limit" }}
+            memory: {{ $config.memory_limit }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
+      volumes:
+      - name: config-volume
+        configMap:
+          name: {{$.Release.Name}}-statusmap
+          items:
+          - key: status
+            path: status
+      {{- if $config.statusPath }}
+      - name: statusmap
+        configMap:
+          name: {{$.Release.Name}}-statusmap
+      {{- end }}
+      {{- range $mountedConfigGroups }}
+      - name: config-mount-{{ .name | replace "_" "-"}}
+        configMap:
+          name: config-group-{{ .name | replace "_" "-"}}
+      {{- end}}
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+{{- end -}}
+{{- end -}}
+{{- end -}}

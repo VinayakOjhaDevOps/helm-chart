@@ -1,0 +1,26 @@
+{{- range $groupName, $group := .Values.deploymentGroups }}
+{{- range $componentName, $component := $group.components }}
+
+{{- $config := deepCopy $group.config }}
+{{- $config := deepCopy $component | mergeOverwrite $config }}
+
+{{- if and ($config.enabled) ($config.ports) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $groupName }}-{{ $componentName | toString | replace "_" "-" }}-clusterip
+spec:
+  selector:
+    app: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+    environment: {{$.Values.environment}}
+  ports:
+    {{- range $component.ports }}
+    - name: {{.name}}
+      protocol: {{ .protocol | default "TCP"}}
+      port: {{.port}}
+      targetPort: {{.port}}
+    {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

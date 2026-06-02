@@ -1,0 +1,62 @@
+{{- if (($.Values.autoscale).enabled) }}
+{{- range $groupName, $group := .Values.deploymentGroups }}
+{{- range $componentName, $component := $group.components }}
+
+{{- $config := deepCopy $group.config }}
+{{- $config = deepCopy $component | mergeOverwrite $config }}
+
+{{- $autoscale := deepCopy $.Values.autoscale }}
+{{- $autoscale = deepCopy ($config.autoscale | default dict) | mergeOverwrite $autoscale }}
+
+{{- if and $config.enabled ($config.autoscale).enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}-scaler
+  namespace: {{$.Release.Namespace}}
+  {{- template "common.labels" $}}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    # full_autoscale: {{$autoscale | toJson}}
+    # $config.autoscale.paused = {{$config.autoscale.paused}}
+    # $.Values.autoscale.paused = {{$.Values.autoscale.paused}}
+    "autoscaling.keda.sh/paused": "{{$autoscale.paused}}"
+spec:
+  scaleTargetRef:
+    name: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+    envSourceContainerName: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}
+  pollingInterval: {{ $autoscale.pollingInterval }}
+  cooldownPeriod: {{ $autoscale.cooldownPeriod }}
+  minReplicaCount: {{ $autoscale.minReplicaCount | default $.Values.autoscale.defaultMinReplicaCount}}
+  maxReplicaCount: {{ $autoscale.maxReplicaCount | default $.Values.autoscale.defaultMaxReplicaCount}}
+  {{ if ($autoscale.scaleToZero | default $.Values.autoscale.defaultScaleToZero) -}}
+  idleReplicaCount: 0
+  {{- end }}
+  {{- if $.Values.autoscale.fallback }}  # Only include fallback if it is explicitly enabled
+  fallback:
+    failureThreshold: 5
+    replicas: 1
+  {{- end }}
+  advanced:
+    restoreToOriginalReplicaCount: true
+    horizontalPodAutoscalerConfig:
+      name: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}-hpa
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: {{ $autoscale.stabilizationWindowSeconds }}
+  triggers:
+  {{- range $queue := $autoscale.queues }}
+    - type: rabbitmq
+      metadata:
+        mode: QueueLength
+        value: "{{$queue.length | default $.Values.autoscale.queueLength}}"
+        queueName: {{$queue.name | default $componentName}}
+        vhostName: /
+      authenticationRef:
+        name: sample-project-rabbitmq-auth-trigger
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

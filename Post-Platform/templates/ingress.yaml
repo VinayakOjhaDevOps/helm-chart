@@ -1,0 +1,52 @@
+{{- range $groupName, $group := .Values.deploymentGroups }}
+{{- range $componentName,$component := $group.components }}
+
+{{- $config := deepCopy $group.config }}
+{{- $config := deepCopy . | mergeOverwrite $config }}
+
+{{- if and ($config.enabled) ($config.ports) }}
+{{- range .ports }}
+{{- if (.ingress)}}
+{{- $tlsSecret := or .ingress.tlsSecret $.Values.ingressTlsSecret }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{$componentName}}-{{.name | toString | replace "_" "-"}}
+  namespace: {{$.Release.Namespace}}
+  {{- template "common.labels" $}}
+  {{- if or ($.Values.ingressAnnotations) (.ingress.annotations)}}
+  annotations:
+    {{- range $key, $value := $.Values.ingressAnnotations}}
+    {{$key}}: {{ tpl (toString $value) $ | quote }}
+    {{- end}}
+    {{- range $key, $value := .ingress.annotations}}
+    {{$key}}: {{ tpl (toString $value) $ | quote }}
+    {{- end}}
+  {{- end}}
+spec:
+  {{- if $.Values.global.ingressClass }}
+  ingressClassName: {{ $.Values.global.ingressClass }}
+  {{- end }}
+  {{- if $tlsSecret }}
+  tls:
+  - hosts:
+      - {{ tpl (toString .ingress.host) $ | quote }}
+    secretName: {{ $tlsSecret }}
+  {{- end }}
+  rules:
+  - host: {{ tpl (toString .ingress.host) $ | quote }}
+    http:
+      paths:
+      - pathType: {{ .ingress.pathType | default "Prefix"}}
+        path: {{ .ingress.path | default "/"}}
+        backend:
+          service:
+            name: {{$groupName}}-{{$componentName | toString | replace "_" "-"}}-clusterip
+            port:
+              number: {{.port}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

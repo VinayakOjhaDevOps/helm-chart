@@ -1,0 +1,64 @@
+{{- $statusmapName := printf "%s-statusmap" .Release.Name -}}
+{{- $statusMap := lookup "v1" "ConfigMap" .Release.Namespace $statusmapName }}
+{{ $currentVersion := (((($statusMap).data).version) | default "") }}
+{{ if or (ne .Values.version $currentVersion ) (.Values.migration.force) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "{{ .Release.Name }}-final-status-updater-{{ .Release.Revision }}"
+  namespace: {{.Release.Namespace}}
+  # annotations:
+  #   "helm.sh/hook": post-install,post-upgrade
+  #   "helm.sh/hook-weight": "5"
+  #   "helm.sh/hook-delete-policy": hook-succeeded
+  {{- template "common.labels" $}}
+spec:
+  ttlSecondsAfterFinished: 172800
+  template:
+    metadata:
+      name: "{{ .Release.Name }}-status-updater"
+      labels:
+        app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+        helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+    spec:
+      restartPolicy: Never
+      serviceAccountName: build-robot
+      imagePullSecrets: 
+        {{toYaml .Values.global.imagePullSecrets}}
+      initContainers:
+      - name: wait
+        image: your-registry/wait-init:1.0.0
+        imagePullPolicy: Always
+        command: ['sh','-c','block_till_ready']
+        env:
+          - name: TIMEOUT
+            value: "7200"
+          - name: SERVICE_NAME
+            value: {{.Release.Name}}-migration-{{.Release.Revision}}
+          - name: SERVICE_TYPE
+            value: job
+          - name: NAMESPACE
+            value: {{.Release.Namespace}}
+      containers:
+      - name: updater
+        image: your-registry/kubectl:v1.25.5
+        env:
+        - name: CURRENT_VERSION
+          valueFrom:
+            configMapKeyRef:
+              name: {{.Release.Name}}-statusmap
+              key: version
+              optional: true
+        command: 
+        - sh
+        - "-c"
+        - 'kubectl -n {{.Release.Namespace}} patch cm {{.Release.Name}}-statusmap 
+          -p "{\"data\": {\"status\": \"ready\", \"version\": \"{{.Values.version}}\", \"previousVersion\": \"$CURRENT_VERSION\"}}"'
+      # - name: rollout
+      #   image: your-registry/kubectl:v1.25.5
+      #   command: 
+      #   - sh
+      #   - "-c"
+      #   - 'kubectl -n {{.Release.Namespace}} rollout restart deploy --selector requiresDatabase=true'
+{{- end -}}

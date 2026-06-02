@@ -1,0 +1,1172 @@
+version: "dev-2024-10-26T143212Z"
+global:
+  imagePullSecrets:
+  - name: regcreds
+  storageClass: ""
+  ingressClass: ""
+workloadIdentity:
+  enabled: false
+  tenantId: ""
+  clientId: ""
+deploymentWaitTimeout: "3600"
+ingressAnnotations: []
+autoscale:
+  enabled: true
+  paused: false
+  stabilizationWindowSeconds: 30
+  cooldownPeriod: 120
+  pollingInterval: 15
+  queueLength: 20
+  defaultMaxReplicaCount: 10
+  defaultMinReplicaCount: 1
+  defaultScaleToZero: false
+ingressTlsSecret: ""
+audit_reporter:
+  enabled: false
+mongo_backup_utility:
+  enabled: true
+  version: "develop"
+monthly_report_processor:
+  enabled: false
+domain_whitelisting_utility:
+  enabled: false
+error_reporter:
+  enabled: false
+migration:
+  enabled: true
+  force: false
+  image: "db-migrate"
+  backupUrl: ""
+imageRegistry: your-registry
+baseUrl: platform.localhost
+oaDashboardUrl: oa-dashboard.localhost
+PRdashboardUrl: qa-pr-dashboard.localhost
+environment: local
+flower_secret: sample-project-flower-secret
+minio_secret: sample-project-minio-secret
+mongodb_secret: sample-project-mongodb-secret
+postgres_secret: sample-project-postgres-secret
+rabbitmq_secret: sample-project-rabbitmq-secret
+redis_secret: sample-project-redis-secret
+automation_secret: sample-project-automation-secret
+deploymentGroups:
+  api:
+    config:
+      enabled: true
+      configGroups:
+      - name: azure
+      - name: common
+      - name: minio
+      - name: postgresql
+      - name: logging
+      - name: limits
+      - name: endpoints
+      - name: external-api
+      - name: graphql-domain-endpoint
+      existingSecrets:
+      - error-reporter
+      - azure-creds
+      - aws-creds
+      - encryption
+      accessGroups:
+      - creds.minio
+      - creds.mongodb
+      - creds.postgresql
+      - creds.redis
+      - creds.rabbitmq
+      autoscale:
+        enabled: false
+        maxReplicaCount: 3
+        minReplicaCount: 1
+        scaleToZero: false
+    components:
+      # Operationa dashboard
+      # operational-dashboard-api:
+      #   version: "1.15.5"
+      #   ports:
+      #     - name: main
+      #       port: 8090
+      #       ingress:
+      #         host: "{{ .Values.oaDashboardUrl }}"
+      #         pathType: Prefix
+      #         path: "/api"
+      #         annotations:
+      #           nginx.ingress.kubernetes.io/client-max-body-size: 4096m
+      #            nginx.ingress.kubernetes.io/configuration-snippet: >
+      #            add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none';" always;
+      #            add_header Cache-Control "no-store, no-cache, must-revalidate,proxy-revalidate" always;
+      #           nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+      #           nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+      #           nginx.ingress.kubernetes.io/limit-rps: "5"
+      #           nginx.ingress.kubernetes.io/modsecurity-transaction-id: $request_id
+      #           nginx.ingress.kubernetes.io/proxy-body-size: 8m
+      #           nginx.ingress.kubernetes.io/proxy-read-timeout: 40s
+      #           nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+      api-server:
+        env:
+          API_NOTIFICATION_SERVER_URL: http://api-external-notification-server-clusterip:8091
+        # cpu_request: 100m
+        # # cpu_limit: 1000m
+        # cpu_limit: 100m
+        # memory_limit: 420Mi
+        replicas: 1
+        statusPath: "/status"
+        # env:
+        #   test: value
+        # version: custom
+        # existingSecrets:
+        # - testsecret
+        vpa:
+          enabled: true
+        ports:
+        - name: main
+          port: 8090
+          ingress:
+            host: "{{ .Values.baseUrl }}"
+            pathType: Prefix
+            path: "/api"
+            annotations:
+              nginx.ingress.kubernetes.io/client-max-body-size: 4096m
+              nginx.ingress.kubernetes.io/configuration-snippet: >
+                  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none';" always;
+                  add_header X-Frame-Options "DENY" always;
+                  add_header X-Content-Type-Options "nosniff" always;
+                  add_header X-XSS-Protection "1; mode=block" always;
+                  add_header Referrer-Policy "no-referrer" always;
+                  add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()" always;
+                  
+                  proxy_hide_header Access-Control-Allow-Credentials;     
+                  proxy_hide_header Access-Control-Allow-Origin;  
+                  proxy_hide_header Access-Control-Allow-Methods; 
+                  proxy_hide_header Access-Control-Allow-Headers;  
+                  proxy_hide_header Access-Control-Expose-Headers; 
+                  proxy_hide_header Content-Security-Policy;
+                  proxy_hide_header X-Frame-Options; 
+                  proxy_hide_header X-Content-Type-Options;
+                  proxy_hide_header Referrer-Policy; 
+                  proxy_hide_header X-Xss-Protection;
+              nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+              nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+              nginx.ingress.kubernetes.io/limit-rps: "5"
+              nginx.ingress.kubernetes.io/modsecurity-snippet: |
+                SecRuleEngine On
+                SecRequestBodyLimit 13107200
+                SecRequestBodyNoFilesLimit 64000
+                SecResponseBodyLimit 10000000
+                SecRuleRemoveById 932100
+                SecRuleRemoveById 949110
+              nginx.ingress.kubernetes.io/modsecurity-transaction-id: $request_id
+              nginx.ingress.kubernetes.io/proxy-body-size: 1000m
+              nginx.ingress.kubernetes.io/proxy-read-timeout: 40s
+              nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+      external-notification-server:
+        env:
+          RABITMQ_EXCHANGE: notifications
+          BODY_PARSER_PARAMETERLIMIT: 1000000
+        cpu_request: 100m
+        cpu_limit: 1000m
+        replicas: 1
+        statusPath: "/status"
+        ports:
+        - name: main
+          port: 8091
+          ingress:
+            host: "{{ .Values.baseUrl }}"
+            pathType: Prefix
+            path: "/api/nextgen/subscription"
+            annotations:
+              nginx.ingress.kubernetes.io/client-max-body-size: 4096m
+              nginx.ingress.kubernetes.io/configuration-snippet: >
+                  # Security Headers
+                  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none';" always;
+                  add_header X-Frame-Options "DENY" always;
+                  add_header X-XSS-Protection "1; mode=block" always;
+                  add_header X-Content-Type-Options "nosniff" always;
+
+                  # Remove Security Headers (if any) coming from the backend
+                  more_clear_headers "Content-Security-Policy";
+                  more_clear_headers "X-Content-Type-Options";
+                  more_clear_headers "X-Frame-Options";
+                  more_clear_headers "X-Xss-Protection";
+
+                  # Hide Credentials-Related Headers (CORS Headers)  
+                  proxy_hide_header Access-Control-Allow-Credentials;
+                  proxy_hide_header Access-Control-Allow-Origin;
+                  proxy_hide_header Access-Control-Allow-Methods;
+                  proxy_hide_header Access-Control-Allow-Headers;
+                  proxy_hide_header Access-Control-Expose-Headers;
+              nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+              nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+              nginx.ingress.kubernetes.io/limit-rps: "5"
+              nginx.ingress.kubernetes.io/modsecurity-snippet: |
+                SecRuleEngine On
+                SecRequestBodyLimit 13107200
+                SecRequestBodyNoFilesLimit 64000
+                SecResponseBodyLimit 10000000
+                SecRuleRemoveById 932100
+                SecRuleRemoveById 949110
+              nginx.ingress.kubernetes.io/modsecurity-transaction-id: $request_id
+              nginx.ingress.kubernetes.io/proxy-body-size: 100m
+              nginx.ingress.kubernetes.io/proxy-read-timeout: 40s
+              nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  stage:
+    config:
+      enabled: true
+      configGroups:
+      - name: azure
+      - name: common
+      - name: minio
+      - name: postgresql
+      - name: logging
+      - name: pipeline
+      - name: limits
+      - name: endpoints
+      accessGroups:
+      - creds.minio
+      - creds.mongodb
+      - creds.postgresql
+      - creds.redis
+      - creds.rabbitmq
+      existingSecrets:
+      - azure-creds
+      - aws-creds
+    components:
+      area_detector:
+        cpu_limit: 300m
+        memory_limit: 1550Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: area_extractor
+              length: 10
+          scaleToZero: false
+      business_validation_stage:
+        ports:
+        - name: business-val
+          port: 8000
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          scaleToZero: false
+      case_initializer:
+        cpu_limit: 400m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 2
+          minReplicaCount: 1
+          queues:
+            - name: initialize
+              length: 10
+          scaleToZero: false
+      case_reviewer:
+        env:
+          SCHEDULE_TASK: '{"case_reviewer_scheduler_task": {"task": "tasks.start_case_reviewer", "schedule": 300}, "regression_scheduler_task": {"task": "tasks.start_case_reviewer_regression", "schedule": 300}}'
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: case_reviewer_p_r_utility
+              length: 10
+          scaleToZero: false
+      checkbox_extractor:
+        cpu_limit: 1000m
+        memory_limit: 600Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: checkbox_extractor
+              length: 10
+      configuration_loader:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 1
+          minReplicaCount: 1
+          scaleToZero: false
+          queues:
+            - name: configuration_loader
+              length: 10
+      candor_output_stage:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: candor_output_stage
+              length: 10
+          scaleToZero: false
+      neo_candor_output_stage:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: neo_candor_output_stage
+              length: 10
+          scaleToZero: false
+      pipeline_selector_stage:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: pipeline_selector_stage
+              length: 10
+          scaleToZero: false
+      corevest_output_mapper:
+        existingSecrets:
+        - client-connection-credentials
+        cpu_limit: 400m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: corevest_output_mapper
+              length: 10
+          scaleToZero: false
+      data_exporter:
+        cpu_limit: 300m
+        memory_limit: 550Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 5
+          minReplicaCount: 1
+          queues:
+            - name: export_data
+              length: 10
+          scaleToZero: false
+      data_extractor:
+        cpu_limit: 1000m
+        memory_limit: 550Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 6
+          minReplicaCount: 1
+          queues:
+            - name: data_extractor
+              length: 5
+          scaleToZero: false
+      chart_mux_demux:
+        existingSecrets:
+          - external-db-creds
+        cpu_limit: 1000m
+        memory_limit: 550Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 6
+          minReplicaCount: 1
+          queues:
+            - name: chart_mux_demux
+              length: 5
+            - name: external_data
+              length: 5
+          scaleToZero: false
+      document_appender:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: append_document
+          scaleToZero: false
+      document_classifier:
+        cpu_limit: 900m
+        memory_limit: 950Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: document_classifier
+          scaleToZero: false
+      document_converter:
+        cpu_limit: 1000m
+        memory_limit: 1200Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: convert_document
+              length: 10
+          scaleToZero: false
+      entity_detector:
+        env:
+          ENTITY_DETECTION_SERVICE_CLUSTERIP: "ml-entity-detection-service-clusterip"
+        cpu_limit: 300m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 3
+          minReplicaCount: 1
+          queues:
+            - name: detect_entity
+              length: 5
+          scaleToZero: false
+      extraction_post_processor:
+        cpu_limit: 300m
+        memory_limit: 350Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: post_processor
+          scaleToZero: false
+      file_appender:
+        configGroups:
+        - name: appender
+        existingSecrets:
+        - appender-connection-creds
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: file_appender
+          scaleToZero: false
+      file_hash_sync:
+        cpu_limit: 300m
+        memory_limit: 350Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: sync_sha
+          scaleToZero: false
+      internal_api_server:
+        env:
+          RUN_ARCHIVE_DELETE_CASE: "true"
+          SCHEDULE_TASK: '{"archive_delete_cases_task": {"task": "tasks.archive_delete_cases", "schedule": 3600}}'
+        existingSecrets:
+        - api-access
+        ports:
+        - name: main
+          port: 5000
+        cpu_limit: 300m
+        memory_limit: 900Mi
+        autoscale:
+          enabled: false
+          scaleToZero: false
+          queues:
+            - name: miscellaneous
+              length: 10
+          maxReplicaCount: 4
+          minReplicaCount: 1
+      line_detector:
+        cpu_limit: 300m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: detect_line
+          scaleToZero: false
+      mail_processor:
+        env:
+          RUN_MAIL_PROCESSOR_CASES: "false"
+          SCHEDULE_TASK: '{"process_mail_cases_task": {"task": "tasks.process_mail", "schedule": 300}}'
+        configGroups:
+        - name: mail_processor
+        - name: graphql-domain-endpoint
+        existingSecrets:
+        - mail-connection-creds
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: mail_processor
+          scaleToZero: false
+      metadata_parser:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: parse_metadata
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          scaleToZero: false
+      metadata_extractor:
+        cpu_limit: 1000m
+        memory_limit: 500Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 5
+          minReplicaCount: 1
+          queues:
+            - name: metadata_extractor
+              length: 5
+          scaleToZero: false
+      ner_extractor:
+        existingSecrets:
+        - custom-ner
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: extract_ner
+          scaleToZero: false
+      notifications_server:
+        ports:
+        - name: main
+          port: 5001
+        existingSecrets:
+        - custom-ner
+        cpu_limit: 300m
+        memory_limit: 600Mi
+        autoscale:
+          enabled: false
+      output_converter:
+        cpu_limit: 300m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: output_converter
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          scaleToZero: false
+      output_file_injector:
+        existingSecrets:
+        - client-connection-credentials
+        cpu_limit: 800m
+        memory_limit: 1000Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: output_file_injector
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          scaleToZero: false
+      page_deskewer:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: deskew
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          scaleToZero: false
+      page_splitter:
+        replicas: 0
+        cpu_limit: 1000m
+        memory_limit: 1400Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: py_splitter
+          maxReplicaCount: 5
+          minReplicaCount: 1
+          scaleToZero: false
+      py_page_splitter:
+        cpu_limit: 1000m
+        memory_limit: 1400Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: py_splitter
+              length: 10
+            - name: py_split_manager
+              length: 10
+          maxReplicaCount: 5
+          minReplicaCount: 1
+          scaleToZero: false
+      partial_text_extractor:
+        cpu_limit: 1000m
+        memory_limit: 950Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: partial_ocr
+          maxReplicaCount: 12
+          minReplicaCount: 1
+          scaleToZero: false
+      pdf_parser:
+        cpu_limit: 1000m
+        memory_limit: 3500Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: pdf_parser
+              length: 10
+            - name: check_pdf_parser
+              length: 10
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          scaleToZero: false
+      simple_table_mapper:
+        cpu_limit: 300m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: simple_table_mapper
+          maxReplicaCount: 4
+          minReplicaCount: 1
+      table_extractor:
+        existingSecrets:
+        - table-structure-recognition
+        cpu_limit: 300m
+        memory_limit: 400Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: table_extractor
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          scaleToZero: false
+      text_extractor:
+        cpu_limit: 1000m
+        memory_limit: 950Mi
+        autoscale:
+          enabled: false
+          queues:
+            - name: ocr
+              length: 10
+          maxReplicaCount: 14
+          minReplicaCount: 1
+          scaleToZero: false
+      mccarthy_output_stage:
+        configGroups:
+        - name: mccarthy-plugin
+        existingSecrets:
+        - client-connection-credentials
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: mccarthy_output_stage
+          scaleToZero: false
+      trustee_corps_output_stage:
+        configGroups:
+          - name: trustee-corps-plugin
+        existingSecrets:
+          - client-connection-credentials
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: trustee_corps_output_stage
+          scaleToZero: false
+      nyx_output_stage:
+        existingSecrets:
+        - external-db-creds
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: nyx_output_stage
+          scaleToZero: false
+      table_post_processor:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: table_post_processor
+          scaleToZero: false
+      signature_stamp_extractor:
+        cpu_limit: 300m
+        memory_limit: 300Mi
+        autoscale:
+          enabled: false
+          maxReplicaCount: 4
+          minReplicaCount: 1
+          queues:
+            - name: signature_stamp_extractor
+          scaleToZero: false
+  ui:
+    config:
+      cpu_request: 1000m
+      cpu_limit: 1000m
+      replicas: 1
+      enabled: true
+      configGroups:
+      - name: azure
+      - name: common
+      - name: minio
+      - name: postgresql
+      - name: logging
+      - name: pipeline
+      - name: limits
+      - name: endpoints
+      accessGroups:
+      - creds.minio
+      - creds.mongodb
+      - creds.postgresql
+      - creds.redis
+      - creds.rabbitmq
+      existingSecrets:
+        - encryption
+    components:
+      #Operational dashboard
+#      operational-dashboard-ui:
+#       version: "1.15.5"
+#       ports:
+#         - name: main
+#           port: 80
+#           ingress:
+#             host: "{{ .Values.oaDashboardUrl }}"
+#             annotations:
+#               nginx.ingress.kubernetes.io/client-max-body-size: 4096m
+#               nginx.ingress.kubernetes.io/configuration-snippet: >
+#                 add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none';" always;
+#                 add_header X-Content-Type-Options "nosniff" always;
+#                 add_header Cache-Control "no-store, no-cache, must-revalidate,proxy-revalidate" always;
+#                 add_header X-Frame-Options "DENY" always;
+#                 add_header Referrer-Policy "no-referrer" always;
+#                 proxy_hide_header X-Powered-By;
+#                 add_header Permissions-Policy "accelerometer 'none'; ambient-light-sensor 'none'; autoplay 'none'; camera 'none'; encrypted-media 'none'; fullscreen 'self' stage-platform-oa-dashboard.sample-project.example.com; geolocation 'none'; gyroscope 'none'; magnetometer 'none'; microphone 'none'; midi 'none'; payment 'none'; picture-in-picture 'none'; usb 'none'; vr 'none';" always;
+#                 proxy_hide_header Server;
+#                 proxy_hide_header X-AspNet-Version;
+#                 proxy_hide_header X-Runtime;
+#               nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+#               nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+#               nginx.ingress.kubernetes.io/limit-rps: "5"
+#               nginx.ingress.kubernetes.io/modsecurity-transaction-id: $request_id
+#               nginx.ingress.kubernetes.io/proxy-body-size: 8m
+#               nginx.ingress.kubernetes.io/proxy-read-timeout: 40s
+#               nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+      nextgen-ui:
+          # tagExtension: "_dev"
+          # configGroups:
+          # - name: ui
+          #   mountPath: "/app/public/env"
+          databaseNotRequired: true
+          ports:
+          - name: main
+            port: 80
+            ingress:
+              host: "{{ .Values.baseUrl }}"
+              annotations:
+                nginx.ingress.kubernetes.io/client-max-body-size: 4096m
+                nginx.ingress.kubernetes.io/configuration-snippet: |
+                    chunked_transfer_encoding off;
+                    add_header Permissions-Policy "accelerometer 'none'; ambient-light-sensor 'none'; autoplay 'none'; camera 'none'; encrypted-media 'none'; fullscreen 'self' {{ .Values.baseUrl }}; geolocation 'none'; gyroscope 'none'; magnetometer 'none'; microphone 'none'; midi 'none'; payment 'none'; picture-in-picture 'none'; usb 'none'; vr 'none'";
+                    add_header X-Frame-Options "DENY" always;
+                    add_header X-XSS-Protection "1; mode=block" always;
+                    add_header X-Content-Type-Options "nosniff" always;
+  
+                    more_clear_headers "X-Content-Type-Options";
+                    more_clear_headers "X-Frame-Options";
+                    more_clear_headers "X-Xss-Protection";
+                    more_clear_headers "Referrer-Policy";
+  
+                    # Remove backend headers
+                    proxy_hide_header Access-Control-Allow-Origin;
+                    proxy_hide_header Access-Control-Allow-Methods;
+                    proxy_hide_header Access-Control-Allow-Headers;
+                    proxy_hide_header Access-Control-Expose-Headers;
+                nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+                nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+                nginx.ingress.kubernetes.io/limit-rps: "5"
+                nginx.ingress.kubernetes.io/modsecurity-snippet: |
+                  SecRuleEngine On
+                  SecRequestBodyLimit 13107200
+                  SecRequestBodyNoFilesLimit 64000
+                  SecResponseBodyLimit 10000000
+                  SecRuleRemoveById 932100
+                  SecRuleRemoveById 949110
+                nginx.ingress.kubernetes.io/modsecurity-transaction-id: $request_id
+                nginx.ingress.kubernetes.io/proxy-body-size: 1000m
+                nginx.ingress.kubernetes.io/proxy-read-timeout: 40s
+                nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+      pr-dashboard:
+          version: "latest"
+          configGroups:
+            - name: pr-dashboard
+          ports:
+          - name: main
+            port: 8050
+            ingress:
+              host: "{{ .Values.PRdashboardUrl }}"
+              annotations:
+                nginx.ingress.kubernetes.io/client-max-body-size: 4096m
+                nginx.ingress.kubernetes.io/configuration-snippet: |
+                  chunked_transfer_encoding off;
+                  add_header Permissions-Policy "accelerometer 'none'; ambient-light-sensor 'none'; autoplay 'none'; camera 'none'; encrypted-media 'none'; fullscreen 'self' {{ .Values.PRdashboardUrl }}; geolocation 'none'; gyroscope 'none'; magnetometer 'none'; microphone 'none'; midi 'none'; payment 'none'; picture-in-picture 'none'; usb 'none'; vr 'none'";
+                nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+                nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+                nginx.ingress.kubernetes.io/limit-rps: "5"
+                nginx.ingress.kubernetes.io/modsecurity-snippet: |
+                  SecRuleEngine On
+                  SecRequestBodyLimit 13107200
+                  SecRequestBodyNoFilesLimit 64000
+                  SecResponseBodyLimit 10000000
+                  SecRuleRemoveById 932100
+                  SecRuleRemoveById 949110
+                nginx.ingress.kubernetes.io/modsecurity-transaction-id: $request_id
+                nginx.ingress.kubernetes.io/proxy-body-size: 1000m
+                nginx.ingress.kubernetes.io/proxy-read-timeout: 40s
+                nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  plugin:
+    config:
+      cpu_request: 100m
+      cpu_limit: 500m
+      replicas: 1
+      enabled: true
+      configGroups:
+      - name: azure
+      - name: common
+      - name: minio
+      - name: postgresql
+      - name: logging
+      - name: pipeline
+      - name: limits
+      - name: endpoints
+      accessGroups:
+      - creds.minio
+      - creds.mongodb
+      - creds.postgresql
+      - creds.redis
+      - creds.rabbitmq
+      existingSecrets:
+      - client-connection-credentials
+      - azure-creds
+      - aws-creds
+    components:
+      tcx_plugin:
+        injectWorkloadIdentity: true
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.tcx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+        - name: tcx-plugin
+      hh_tcx_plugin:
+        injectWorkloadIdentity: true
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.hh_tcx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+          - name: hh-tcx-plugin
+      dr_tcx_plugin:
+        injectWorkloadIdentity: true
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.dr_tcx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+          - name: dr-tcx-plugin
+      nyx_plugin:
+        injectWorkloadIdentity: true
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.nyx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+          - name: nyx-plugin
+      trustee_corps_plugin:
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.trustee_corps_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+          - name: trustee-corps-plugin
+      corevest_plugin:
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.corevest_plugin", "schedule": 720, "options":{"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+        - name: corevest-plugin
+      tcx_tagging_plugin:
+        image: tcx_plugin
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.tcx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+        - name: tcx-tagging-plugin
+      hh_tcx_tagging_plugin:
+        image: hh_tcx_plugin
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.hh_tcx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+          - name: hh-tcx-tagging-plugin
+      dr_tcx_tagging_plugin:
+        image: dr_tcx_plugin
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.dr_tcx_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+          - name: dr-tcx-tagging-plugin
+      cenlar_plugin:
+        image: corevest_plugin
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.corevest_plugin", "schedule": 120, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+        - name: cenlar-plugin
+      stavvy_plugin:
+        image: corevest_plugin
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.corevest_plugin", "schedule": 90, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+        - name: stavvy-plugin
+      mccarthy_plugin:
+        image: corevest_plugin
+        env:
+          SCHEDULE_TASK: '{"<<CONFIG_SET>>-<<CLIENT_NAME>>-scheduler-task": {"task": "tasks.corevest_plugin", "schedule": 180, "options": {"queue": "<<CONFIG_SET>>-<<CLIENT_NAME>>"}}}'
+        configGroups:
+        - name: mccarthy-plugin
+  connector:
+    config:
+      cpu_request: 100m
+      cpu_limit: 1000m
+      replicas: 1
+      enabled: true
+      configGroups:
+      - name: azure
+      - name: common
+      - name: minio
+      - name: postgresql
+      - name: logging
+      - name: pipeline
+      - name: limits
+      - name: endpoints
+      accessGroups:
+      - creds.minio
+      - creds.mongodb
+      - creds.postgresql
+      - creds.redis
+      - creds.rabbitmq
+      existingSecrets:
+      - client-connection-credentials
+      - azure-creds
+      - aws-creds
+    components:
+      tcx_file_submitter:
+        image: file_submitter
+        configGroups:
+        - name: tcx-plugin
+      hh_tcx_file_submitter:
+        image: file_submitter
+        configGroups:
+          - name: hh-tcx-plugin
+      dr_tcx_file_submitter:
+        image: file_submitter
+        configGroups:
+          - name: dr-tcx-plugin
+      nyx_file_submitter:
+        image: file_submitter
+        configGroups:
+          - name: nyx-plugin
+      trustee_corps_file_submitter:
+        image: file_submitter
+        configGroups:
+          - name: trustee-corps-plugin
+      corevest_file_submitter:
+        image: file_submitter
+        configGroups:
+        - name: corevest-plugin
+      tcx_tagging_file_submitter:
+        image: file_submitter
+        configGroups:
+        - name: tcx-tagging-plugin
+      hh_tcx_tagging_file_submitter:
+        image: file_submitter
+        configGroups:
+          - name: hh-tcx-tagging-plugin
+      dr_tcx_tagging_file_submitter:
+        image: file_submitter
+        configGroups:
+          - name: dr-tcx-tagging-plugin
+      cenlar_file_submitter:
+        image: file_submitter
+        configGroups:
+        - name: cenlar-plugin
+      stavvy_file_submitter:
+        image: file_submitter
+        configGroups:
+        - name: stavvy-plugin
+      mccarthy_file_submitter:
+        image: file_submitter
+        configGroups:
+        - name: mccarthy-plugin
+  ml:
+    config:
+      enabled: true
+    components:
+      entity_detection_service:
+        version: "1.0.0"
+        ports:
+        - name: entity-detection-service
+          port: 6727
+    existingSecrets:
+    - azure-creds
+    - aws-creds
+  utility:
+    config: {}
+    components: # pr-dashboard-app: {}
+configGroups:
+  azure:
+    IS_AZURE_AVAILABLE: "true"
+    PRESIGNED_URL_EXPIRY: "24"
+    STORAGE_TYPE: "AZURE"
+  common:
+    ENVIRONMENT: "{{ .Values.environment }}"
+    ACTUAL_ENVIRONMENT_NAME: "{{ .Values.environment }}"
+    OTEL_HOST: "sample-pre-install-grafana-tempo-distributor"
+    OTEL_CLIENT: "4317"
+    OTEL_PORT: "3200"
+    OTEL_URL: "http://sample-pre-install-grafana-tempo-distributor:3200"
+  minio:
+    APPROPRIATE_EXTENSIONS: '["png", "txt", "jpg", "jpeg", "csv", "html", "deb", "bin", "tsv", "json", "log", "tif", "xml", "xlsx", "dat", "zip", "doc", "ppt", "pptx", "docx", "xls", "xlsm", "odt"]'
+    FS_DEFAULT_BUCKETS: '["files", "ftp", "gold-data", "organization-profile", "p-r-output", "p-r-regression", "document-appender", "fetcher-files"]'
+  postgresql:
+    PSQL_SCHEMA: public
+    MAX_CONN_POOL_SIZE: "20"
+    MIN_CONN_POOL_SIZE: "1"
+  flower:
+    #FLOWER_HOST: "https://{{ .Values.flower.ingress.host }}"
+    FLOWER_HOST: "tmp"
+  ui:
+    env-config.js: "window._env_ = { BASE_URL: 'https://{{ .Values.baseUrl }}, WS_URL: 'wss://{{ .Values.baseUrl }}', REACT_APP_GRAPHQL_ENDPOINT: 'https://{{ .Values.baseUrl }}/api/nextgen/graphql', REACT_APP_WS_ENDPOINT: 'wss://{{ .Values.baseUrl }}/api/nextgen/graphql', REACT_APP_CRYPTO_SECRET_KEY: 'kYp3s6v9', };"
+  external-api:
+    AZURE_URL: "https://your-storage.blob.core.windows.net"
+    MINIO_PRESIGNED_URL_EXPIRE_TIME: "86400"
+    #API_MINIO_URL: "https://{{ .Values.minio.apiIngress.hostname }}"
+    API_MINIO_URL: "tmp"
+    #MINIO_URL: "https://{{ .Values.minio.apiIngress.hostname }}"
+    MINIO_URL: "tmp"
+    MINIO_MIGRATION_BUCKET: "migration"
+    ORG_PROFILE: "organization-profile"
+    MINIO_PROFILE_BUCKET: "profile"
+    PLAYGROUND_STATUS: "true"
+    CSRF_PREVENTION: "true"
+    LOGIN_EXPIRE_TIME: "86400000"
+    OTP_EXPIRE_TIME: "300"
+    MAX_LOGIN_ATTEMPT: "3"
+    ARCHIVE_TIME: "7"
+    POSTGRES_ACQUIRE: "30000"
+    POSTGRES_EVICT: "10000"
+    SETTING_NAME: "default-without-cache"
+    WEBHOOK_HEADERS: '{"SampleEsign":{"authorization":"Bearer change-me"}}'
+  logging:
+    FLUENT_BIT_HOST: ""
+    FLUENT_BIT_PORT: ""
+    LOG_BACKUP_COUNT: "3"
+    MS_TEAMS_HOOK: ""
+    MAX_LOG_SIZE: "5000000"
+  pipeline:
+    DEFAULT_TASK_PRIORITY: "5"
+    DUMMY_MANUAL_QUEUE_MSG_TTL: "3600"
+    KEY_EXPIRY_TIMEOUT: "86400"
+    MANUAL_INQUEUE_KEY_EXPIRY_TIME: "5400"
+    TASK_PRIORITY_LIMIT: "10"
+    WORK_DIR: "/workdir"
+    IMMEDIATE_DELETION_SCHEDULER: "5"
+    EXPIRY_TIMEOUT: 2592000
+  limits:
+    MAX_ALLOWED_IMAGE_HEIGHT: "4000"
+    MAX_ALLOWED_IMAGE_WIDTH: "4000"
+    MAX_ARCHIVE_DAYS: "30"
+    PDF_SIZE_THRESHOLD: "1000"
+    PDF_SPLIT_SIZE: "500"
+    INITIALIZER_CHUNK_SIZE: "10"
+    INITIALIZER_THRESHOLD: "50"
+  endpoints:
+    NODE_CLUSTERIP: "api-api-server-clusterip"
+    API_NOTIFICATION_SERVER_URL: "http://api-external-notification-server-clusterip:8091"
+    # Operational Dashboard
+    OPERATIONAL_DASHBOARD_CLUSTERIP: "api-operational-dashboard-api-clusterip"
+    ENTITY_DETECTOR_MODEL_CLUSTERIP: "entity-model-clusterip"
+    # Pipeline
+    PIPELINE_URL: http://stage-internal-api-server-clusterip:5000
+    BUSINESS_VALIDATION_URL: http://stage-business-validation-stage-clusterip:8000
+    PIPELINE_NOTIFICATION_SERVER_URL: http://stage-notifications-server-clusterip:5001
+    BUSINESS_VALIDATION_API_SERVER_CLUSTERIP: "stage-business-validation-stage-clusterip"
+  graphql-domain-endpoint:
+    DOMAIN_HOST: "temp"
+    DOMAIN_EMAIL_HOST: "temp"
+  appender:
+    APPENDER_CONFIGURATIONS: '{"Candor":{"processing_class":"Candor-Full-Execution-Without-Intervention","setting_name":"default-without-cache"},"BSI Financials":{"processing_class":"BSI-Financials-Full-Execution","setting_name":"default-without-cache"}}'
+  mail-processor:
+    IMAP_SERVER: "imap.gmail.com"
+    IMAP_PORT: "993"
+  flueid-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "SOURCE_CASE_COMPLETE_FILE_NAME": "temp", "CLIENT_NAME": "temp", "MAP_DOC_TYPE_DESCRIPTION_IN_TITLE": "false", "MAP_DOC_TYPE_DESCRIPTION_IN_SUB_TITLE": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  tcx-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SECONDARY_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_SECONDARY_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "UNIQUE_CASE_REQUIRED": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  hh-tcx-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SECONDARY_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_SECONDARY_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "UNIQUE_CASE_REQUIRED": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  dr-tcx-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SECONDARY_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_SECONDARY_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "UNIQUE_CASE_REQUIRED": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  nyx-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{"AUTO_PROCESS_SOURCE_DIR":"temp","AUTO_PROCESS_METADATA_FILE":"temp","AUTO_PROCESS_PROCESSING_CLASS":"temp","AUTO_PROCESS_SETTING_NAME":"temp","AUTO_PROCESS_PRIORITY":"0","AUTO_PROCESS_DAY_TO_ARCHIVE":"temp","AUTO_PROCESS_AUTO_ARCHIVE":"false","AUTO_PROCESS_IMMEDIATE_DELETE":"false","SUPPORTED_FILE_FORMAT":"temp","METADATA_FILE_FORMAT":"temp","AUTO_PROCESS_REVIEW_TOGETHER":"temp","CASE_NAME_FORMAT":"temp","TIME_DELAY_TO_FETCH":"0","EXPORT_EXTERNAL_FILE":"true","EXTERNAL_FILE_PREFIX":"temp","PROCESS_ENVIRONMENT":"temp","CONNECTION_SERVICE":"aws","PLUGIN_NAME":"temp","CONFIG_SET":"temp","CLIENT_NAME":"temp","MINIO_BACKUP_BUCKET":"temp","BACKUP_DIR":"temp","MOVE_INPUT_FILES":"false","REMOVE_INPUT_FILES":"false","MOVE_INPUT_FILES_STAGE":"temp","REMOVE_INPUT_FILES_STAGE":"temp"}'
+  trustee-corps-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{"AUTO_PROCESS_SOURCE_DIR":"temp","AUTO_PROCESS_METADATA_FILE":"temp","AUTO_PROCESS_PROCESSING_CLASS":"temp","AUTO_PROCESS_SETTING_NAME":"temp","AUTO_PROCESS_PRIORITY":"0","AUTO_PROCESS_DAY_TO_ARCHIVE":"temp","AUTO_PROCESS_AUTO_ARCHIVE":"false","AUTO_PROCESS_IMMEDIATE_DELETE":"false","SUPPORTED_FILE_FORMAT":"temp","METADATA_FILE_FORMAT":"temp","AUTO_PROCESS_REVIEW_TOGETHER":"temp","CASE_NAME_FORMAT":"temp","TIME_DELAY_TO_FETCH":"0","EXPORT_EXTERNAL_FILE":"true","EXTERNAL_FILE_PREFIX":"temp","PROCESS_ENVIRONMENT":"temp","CONNECTION_SERVICE":"aws","PLUGIN_NAME":"temp","CONFIG_SET":"temp","CLIENT_NAME":"temp","MINIO_BACKUP_BUCKET":"temp","BACKUP_DIR":"temp","MOVE_INPUT_FILES":"false","REMOVE_INPUT_FILES":"false","MOVE_INPUT_FILES_STAGE":"temp","REMOVE_INPUT_FILES_STAGE":"temp"}'
+  corevest-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "CONNECTION_SERVICE": "azure", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_IMMEDIATE_DELETE": "false", "SUPPORTED_FILE_FORMAT": "temp", "CASE_NAME_FORMAT": "temp", "TIME_DELAY_TO_FETCH": "0", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "MINIO_BACKUP_BUCKET": "temp", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  tcx-tagging-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SECONDARY_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_SECONDARY_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "UNIQUE_CASE_REQUIRED": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  hh-tcx-tagging-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SECONDARY_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_SECONDARY_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "UNIQUE_CASE_REQUIRED": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  dr-tcx-tagging-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SECONDARY_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_SECONDARY_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "UNIQUE_CASE_REQUIRED": "false", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  bsi-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "CONNECTION_SERVICE": "azure", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_IMMEDIATE_DELETE": "false", "SUPPORTED_FILE_FORMAT": "temp", "CASE_NAME_FORMAT": "temp", "TIME_DELAY_TO_FETCH": "0", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "MINIO_BACKUP_BUCKET": "temp", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  cenlar-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "CONNECTION_SERVICE": "azure", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "MINIO_BACKUP_BUCKET": "temp", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  stavvy-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_IMMEDIATE_DELETE": "false", "SUPPORTED_FILE_FORMAT": "temp", "CASE_NAME_FORMAT": "temp", "TIME_DELAY_TO_FETCH": "0", "PROPERTY_FILE_NAME": "temp", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "CONNECTION_SERVICE": "azure", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "MINIO_BACKUP_BUCKET": "temp", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  mccarthy-plugin:
+    IGNORE_ORDERS: "[]"
+    PLUGIN_CONFIGURATIONS: '{ "AUTO_PROCESS_SOURCE_DIR": "temp", "AUTO_PROCESS_METADATA_FILE": "temp", "AUTO_PROCESS_PROCESSING_CLASS": "temp", "AUTO_PROCESS_SETTING_NAME": "temp", "CONNECTION_SERVICE": "azure", "AUTO_PROCESS_PRIORITY": "0", "AUTO_PROCESS_DAY_TO_ARCHIVE": "temp", "AUTO_PROCESS_AUTO_ARCHIVE": "false", "AUTO_PROCESS_IMMEDIATE_DELETE": "false", "SUPPORTED_FILE_FORMAT": "temp", "CASE_NAME_FORMAT": "temp", "TIME_DELAY_TO_FETCH": "0", "AUTO_PROCESS_REVIEW_TOGETHER": "false", "PROCESS_ENVIRONMENT": "temp", "PLUGIN_NAME": "temp", "CONFIG_SET": "temp", "CLIENT_NAME": "temp", "MINIO_BACKUP_BUCKET": "temp", "BACKUP_DIR": "temp", "MOVE_INPUT_FILES": "false", "REMOVE_INPUT_FILES": "false", "MOVE_INPUT_FILES_STAGE": "temp", "REMOVE_INPUT_FILES_STAGE": "temp" }'
+  mongo-backup-utility:
+    EXCLUDE_MONGO_COLLECTION: "[]"
+    MAX_BACKUPS: "10"
+  audit-reporter:
+    EMAIL_TYPE: "temp"
+    AUDIT_BUCKET: "audit-files"
+    SENDGRID_EMAIL: "support@example.com"
+    AUDIT_MAIL_RECEIPT: '["admin@example.com", "admin2@example.com"]'
+    AUDIT_INDIVIDUAL_EMAILS_RECEIPT: '{"NYX": ["admin@example.com", "admin2@example.com"]}'
+    AUDIT_PIPELINES_LIST: '["Loan-Origination-Full-Execution","Corevest-Full-Execution", "TCX-Job-Aid-Without-Intervention", "Loan-Origination-Full-Execution-Production", "McCarthy-Holthus-Classification-Extraction", "McCarthy-Offshore-Classification-Extraction", "Investment-Finance-Classification-Extraction", "TCX-Job-Aid-Without-Splitter-Without-Intervention", "NYX-Full-Execution-Development", "NYX-Auto-Full-Execution"]'
+  monthly-report-processor:
+    MONTHLY_MAIL_RECEIPT: '["admin@example.com", "admin2@example.com"]'
+    REPORT_CLIENT_NAME: '{"TCX-Job-Aid":{"client_name":"dev-cxchoice-sample-project"}}'
+  automate-testing:
+    BASE_URL: "url"
+    ORGANIZATIONS: '{"1": "your-org", "22": "Corevest", "25": "McCarthy-Holthus", "4": "SampleProject Demo", "20": "Candor"}'
+    ORG_ID: "22"
+  pr-dashboard:
+    CONFIG_SET: '[]'
+    LIVE_PR_MAIL_RECEIPT_LIST: '[]'
+    PROCESSING_CLASS: '[]'
+    RUN_TYPE: '["initial_run"]'
+    PR_SCHEDULER: '{}'

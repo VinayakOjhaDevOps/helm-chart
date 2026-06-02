@@ -1,0 +1,8 @@
+# qa environment overlay
+# Update the values below to match your qa environment configuration
+version: "1.0.0"
+global:
+  storageClass: ""
+  ingressClass: nginx
+environment: qa
+baseUrl: "qa.sample-project.example.com"

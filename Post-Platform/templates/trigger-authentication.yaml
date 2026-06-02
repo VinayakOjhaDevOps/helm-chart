@@ -1,0 +1,14 @@
+{{- if (($.Values.autoscale).enabled) }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: sample-project-rabbitmq-auth-trigger
+  namespace: {{.Release.Namespace}}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+spec:
+  secretTargetRef:
+  - parameter: host
+    name: sample-project-rabbitmq-secret
+    key: rabbitmq_api_url
+{{- end -}}
